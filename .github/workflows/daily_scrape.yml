@@ -6,7 +6,7 @@ on:
   workflow_dispatch:        # รันมือได้จาก GitHub UI
 
 permissions:
-  actions: write            # ให้ keepalive ต่ออายุ schedule ได้
+  actions: write            # ให้ step Keepalive ต่ออายุ schedule ได้
 
 jobs:
   scrape:
@@ -30,6 +30,8 @@ jobs:
         run: python scraper.py
 
       # GitHub ปิด scheduled workflow เองถ้า repo ไม่มี activity เกิน 60 วัน
-      # (เกิดแล้ว 1 ส.ค. 26 — ข้อมูลหายไป 9 วัน) step นี้ต่ออายุผ่าน API ทุกครั้งที่รัน
+      # (เกิดแล้ว 1 ส.ค. 26 — ข้อมูลหาย 9 วัน) การเรียก enable ซ้ำทุกรอบ = รีเซ็ตนาฬิกา 60 วัน
       - name: Keepalive
-        uses: gautamkrishnar/keepalive-workflow@v2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily_scrape.yml/enable"
