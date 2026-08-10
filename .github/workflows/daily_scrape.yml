@@ -5,6 +5,9 @@ on:
     - cron: "1 17 * * *"   # 00:01 ICT (UTC+7) ทุกวัน — ดึงโพสต์ของวันก่อนหน้าทั้งหมด
   workflow_dispatch:        # รันมือได้จาก GitHub UI
 
+permissions:
+  actions: write            # ให้ keepalive ต่ออายุ schedule ได้
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
@@ -25,3 +28,8 @@ jobs:
           SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
         run: python scraper.py
+
+      # GitHub ปิด scheduled workflow เองถ้า repo ไม่มี activity เกิน 60 วัน
+      # (เกิดแล้ว 1 ส.ค. 26 — ข้อมูลหายไป 9 วัน) step นี้ต่ออายุผ่าน API ทุกครั้งที่รัน
+      - name: Keepalive
+        uses: gautamkrishnar/keepalive-workflow@v2
