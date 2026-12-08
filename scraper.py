@@ -1,7 +1,7 @@
 import os
 import sys
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from apify_client import ApifyClient
@@ -11,7 +11,10 @@ from google.oauth2.service_account import Credentials
 BKK = ZoneInfo("Asia/Bangkok")
 
 APIFY_TOKEN = os.environ["APIFY_TOKEN"]
-ACTOR_ID = "30kuelAvXhDxx4hB8"
+# xquik/x-community-scraper — ใช้ได้กับ Apify Free plan (actor เดิม 30kuelAvXhDxx4hB8 บล็อก free user ตั้งแต่ ธ.ค. 26)
+ACTOR_ID = "xquik/x-community-scraper"
+# ย้อนกี่วันต่อรอบ (กันซ้ำด้วย tweet_id อยู่แล้ว) — ตั้ง SINCE_DATE=YYYY-MM-DD เพื่อ backfill
+LOOKBACK_DAYS = 2
 COMMUNITY_ID = "1508883951074439169"
 
 SPREADSHEET_ID = os.environ["SPREADSHEET_ID"]
@@ -41,9 +44,16 @@ def to_bangkok(twitter_time):
 
 def run_actor():
     client = ApifyClient(APIFY_TOKEN)
+    since = os.environ.get("SINCE_DATE") or (datetime.now(BKK) - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+    max_items = int(os.environ.get("MAX_ITEMS") or 300)
+    print(f"Actor {ACTOR_ID} since={since} maxItems={max_items}")
     run = client.actor(ACTOR_ID).call(run_input={
-        "community_id": COMMUNITY_ID,
-        "maxResults": 75,
+        "communityIds": [COMMUNITY_ID],
+        "resources": ["tweets"],
+        "includeDetails": False,
+        "postsOrder": "Latest",
+        "sinceDate": since,
+        "maxItems": max_items,
     })
     items = list(client.dataset(run.default_dataset_id).iterate_items())
     print(f"Fetched {len(items)} tweets from Apify")
@@ -77,19 +87,20 @@ def get_existing_ids(ws):
 
 
 def tweet_to_row(tweet, scraped_at):
-    tid = tweet.get("tweet_id", "")
-    date_th, created_at_th = to_bangkok(tweet.get("created_at", ""))
+    tid = str(tweet.get("id", ""))
+    date_th, created_at_th = to_bangkok(tweet.get("createdAt", ""))
+    author = tweet.get("author") or {}
     return [
         tid,
         date_th,
         created_at_th,
-        tweet.get("screen_name", ""),
-        tweet.get("author", {}).get("name", ""),
+        author.get("username") or author.get("userName", ""),
+        author.get("name", ""),
         tweet.get("text", ""),
-        tweet.get("retweets", 0),
-        tweet.get("replies", 0),
-        tweet.get("favorites", 0),
-        tweet.get("quotes", 0),
+        tweet.get("retweetCount", 0),
+        tweet.get("replyCount", 0),
+        tweet.get("likeCount", 0),
+        tweet.get("quoteCount", 0),
         f"https://twitter.com/i/web/status/{tid}",
         scraped_at,
     ]
@@ -100,22 +111,28 @@ def main():
     tweets = run_actor()
 
     now_th = datetime.now(BKK)
-    sheet_name = now_th.strftime("%Y-%m")
-    ws = get_sheet(sheet_name)
-    existing_ids = get_existing_ids(ws)
     scraped_at = now_th.strftime("%Y-%m-%d %H:%M:%S")
 
-    new_rows = []
+    # ลงแท็บตามเดือนของทวีต (date_th) — รอบ backfill ข้ามเดือนจะไม่ไปกองแท็บเดือนปัจจุบัน
+    by_month = {}
     for tweet in tweets:
-        tid = str(tweet.get("tweet_id", ""))
-        if tid and tid not in existing_ids:
-            new_rows.append(tweet_to_row(tweet, scraped_at))
+        row = tweet_to_row(tweet, scraped_at)
+        if not row[0]:
+            continue
+        month = (row[1] or now_th.strftime("%Y-%m-%d"))[:7]
+        by_month.setdefault(month, {})[row[0]] = row
 
-    if new_rows:
-        ws.append_rows(new_rows, value_input_option="USER_ENTERED")
-        print(f"Added {len(new_rows)} new tweets to sheet")
-    else:
-        print("No new tweets to add")
+    total = 0
+    for month in sorted(by_month):
+        ws = get_sheet(month)
+        existing_ids = get_existing_ids(ws)
+        new_rows = sorted((r for tid, r in by_month[month].items() if tid not in existing_ids), key=lambda r: r[2])
+        if new_rows:
+            ws.append_rows(new_rows, value_input_option="USER_ENTERED")
+        print(f"{month}: +{len(new_rows)} new (of {len(by_month[month])})")
+        total += len(new_rows)
+
+    print(f"Added {total} new tweets" if total else "No new tweets to add")
 
 
 if __name__ == "__main__":
