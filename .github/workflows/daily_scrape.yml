@@ -2,7 +2,7 @@ name: Daily Twitter Community Scrape
 
 on:
   schedule:
-    - cron: "0 1-16/3 * * *"  # 08,11,14,17,20,23 น. ไทย — ถี่พอให้ seeder ตอบทวีตทัน
+    - cron: "0 0 * * *"   # 07:00 น. ไทย ทุกวัน — คิว "ต้องตอบ" พร้อมก่อนทีมเริ่มงาน (ย้อน 1 วัน)
   workflow_dispatch:        # รันมือได้จาก GitHub UI
     inputs:
       since_date:
