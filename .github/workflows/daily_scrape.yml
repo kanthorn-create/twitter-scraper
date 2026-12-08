@@ -32,6 +32,7 @@ jobs:
       # GitHub ปิด scheduled workflow เองถ้า repo ไม่มี activity เกิน 60 วัน
       # (เกิดแล้ว 1 ส.ค. 26 — ข้อมูลหาย 9 วัน) การเรียก enable ซ้ำทุกรอบ = รีเซ็ตนาฬิกา 60 วัน
       - name: Keepalive
+        if: always()               # ต่ออายุแม้ scrape พัง — ไม่งั้นพังติดกัน 60 วันแล้ว schedule โดนปิดซ้อน
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily_scrape.yml/enable"

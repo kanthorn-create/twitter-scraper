@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -46,6 +47,10 @@ def run_actor():
     })
     items = list(client.dataset(run.default_dataset_id).iterate_items())
     print(f"Fetched {len(items)} tweets from Apify")
+    if not items:
+        # 0 ทวีต = มักเป็นปัญหาฝั่ง Apify (token/แพ็กเกจ/actor) ไม่ใช่ community เงียบ — ให้ workflow แดงเพื่อให้ GitHub ส่งอีเมลเตือน
+        print(f"::error::Apify returned 0 tweets (run {run.id}) — check Apify plan/token/actor log")
+        sys.exit(1)
     return items
 
 
