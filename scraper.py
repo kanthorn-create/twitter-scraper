@@ -14,7 +14,7 @@ APIFY_TOKEN = os.environ["APIFY_TOKEN"]
 # xquik/x-community-scraper — ใช้ได้กับ Apify Free plan (actor เดิม 30kuelAvXhDxx4hB8 บล็อก free user ตั้งแต่ ธ.ค. 26)
 ACTOR_ID = "xquik/x-community-scraper"
 # ย้อนกี่วันต่อรอบ (กันซ้ำด้วย tweet_id อยู่แล้ว) — ตั้ง SINCE_DATE=YYYY-MM-DD เพื่อ backfill
-LOOKBACK_DAYS = 2
+LOOKBACK_DAYS = 1
 COMMUNITY_ID = "1508883951074439169"
 
 SPREADSHEET_ID = os.environ["SPREADSHEET_ID"]
@@ -45,7 +45,7 @@ def to_bangkok(twitter_time):
 def run_actor():
     client = ApifyClient(APIFY_TOKEN)
     since = os.environ.get("SINCE_DATE") or (datetime.now(BKK) - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d")
-    max_items = int(os.environ.get("MAX_ITEMS") or 300)
+    max_items = int(os.environ.get("MAX_ITEMS") or 150)
     print(f"Actor {ACTOR_ID} since={since} maxItems={max_items}")
     run = client.actor(ACTOR_ID).call(run_input={
         "communityIds": [COMMUNITY_ID],

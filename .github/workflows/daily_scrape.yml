@@ -2,7 +2,7 @@ name: Daily Twitter Community Scrape
 
 on:
   schedule:
-    - cron: "1 17 * * *"   # 00:01 ICT (UTC+7) ทุกวัน — ดึงโพสต์ของวันก่อนหน้าทั้งหมด
+    - cron: "0 1-16/3 * * *"  # 08,11,14,17,20,23 น. ไทย — ถี่พอให้ seeder ตอบทวีตทัน
   workflow_dispatch:        # รันมือได้จาก GitHub UI
     inputs:
       since_date:
@@ -40,6 +40,13 @@ jobs:
 
       # GitHub ปิด scheduled workflow เองถ้า repo ไม่มี activity เกิน 60 วัน
       # (เกิดแล้ว 1 ส.ค. 26 — ข้อมูลหาย 9 วัน) การเรียก enable ซ้ำทุกรอบ = รีเซ็ตนาฬิกา 60 วัน
+      - name: Seed triage + drafts
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python seed.py
+
       - name: Keepalive
         if: always()               # ต่ออายุแม้ scrape พัง — ไม่งั้นพังติดกัน 60 วันแล้ว schedule โดนปิดซ้อน
         env:
