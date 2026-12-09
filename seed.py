@@ -27,6 +27,30 @@ QUEUE_HEADERS = ["status", "posted_by", "created_at_th", "url", "author", "tweet
                  "product", "reason", "draft_1", "draft_2", "tweet_id", "triaged_at_th"]
 LOG_HEADERS = ["tweet_id", "category", "triaged_at_th"]
 
+# ชีต tracking ของทีม seeding ([Internal] QO-20260700032_Merz_Seeding) — ลงแท็บเดือน เช่น "Dec 2026"
+SEEDING_SHEET_ID = "1ZR-061lLVxN0RhBiUnUBQfBadRRqmmaFucx1Yp8wSwA"
+PRODUCT_TH = {"botox": "โบท็อกซ์", "filler": "ฟิลเลอร์", "radiesse": "Radiesse", "ulthera": "ulthera"}
+
+
+def push_to_seeding_sheet(gc, q_rows):
+    """คอลัมน์: DATE, Facebook Name(ลิงก์), Group, Gender, TYPE, คนตั้งคำถาม, Seeder name, Product,
+    Consumer's Message, Response the customer — ที่เหลือ (Seeder/Status) ให้ทีมกรอก"""
+    sh = gc.open_by_key(SEEDING_SHEET_ID)
+    tabs = {w.title.strip().lower(): w for w in sh.worksheets()}
+    by_tab = {}
+    for r in q_rows:
+        dt = datetime.strptime(r[2], "%Y-%m-%d %H:%M:%S")
+        ws = tabs.get(dt.strftime("%b %Y").lower())
+        if ws is None:
+            print(f"::warning::ไม่พบแท็บ {dt.strftime('%b %Y')} ในชีต seeding — ข้าม {r[11]}")
+            continue
+        by_tab.setdefault(ws.title, (ws, []))[1].append([
+            dt.strftime("%a, %-d %b"), r[3], "X Community", "", "", r[4], "",
+            PRODUCT_TH.get(r[7], r[7]), r[5], r[9], "", ""])
+    for title, (ws, rows) in by_tab.items():
+        ws.append_rows(rows, value_input_option="USER_ENTERED", table_range="A1")
+        print(f"seeding sheet '{title}': +{len(rows)}")
+
 PROMPT = """คุณช่วยทีมการตลาด Merz (เครื่องมือภายใน) คัดทวีตจาก X Community ความงาม แล้วร่างคอมเมนต์ seeding
 ให้ seeder เอาไปตอบใต้ทวีต ให้ดูเป็นผู้ใช้จริงที่มาแชร์ประสบการณ์ สอดโปรดักต์ Merz แบบเนียน
 
@@ -64,7 +88,8 @@ def sheet():
     creds = Credentials.from_service_account_info(
         json.loads(os.environ["GOOGLE_CREDENTIALS_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
-    return gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
+    gc = gspread.authorize(creds)
+    return gc, gc.open_by_key(os.environ["SPREADSHEET_ID"])
 
 
 def tab(sh, name, headers):
@@ -93,7 +118,7 @@ def judge(client, text):
 
 def main():
     now = datetime.now(BKK)
-    sh = sheet()
+    gc, sh = sheet()
     queue, log = tab(sh, QUEUE_TAB, QUEUE_HEADERS), tab(sh, LOG_TAB, LOG_HEADERS)
     done = set(log.col_values(1)[1:])
     cutoff = (now - timedelta(hours=MAX_AGE_HOURS)).strftime("%Y-%m-%d %H:%M:%S")
@@ -127,6 +152,10 @@ def main():
 
     if q_rows:
         queue.append_rows(q_rows, value_input_option="RAW")
+        try:
+            push_to_seeding_sheet(gc, q_rows)
+        except Exception as e:   # ชีตทีมพังไม่ควรทำให้คิว/ log หาย
+            print(f"::error::ลงชีต seeding ไม่ได้: {e}")
     if log_rows:
         log.append_rows(log_rows, value_input_option="RAW")
     print(f"ต้องตอบ +{len(q_rows)} / triaged {len(log_rows)} / errors {len(todo) - len(log_rows)}")
