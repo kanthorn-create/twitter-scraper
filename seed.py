@@ -27,61 +27,25 @@ QUEUE_HEADERS = ["status", "posted_by", "created_at_th", "url", "author", "tweet
                  "product", "reason", "draft_1", "draft_2", "tweet_id", "triaged_at_th"]
 LOG_HEADERS = ["tweet_id", "category", "triaged_at_th"]
 
-# ชีต tracking ของทีม seeding ([Internal] QO-20260700032_Merz_Seeding) — ลงแท็บเดือน เช่น "Dec 2026"
+# ชีต tracking ของทีม seeding ([Internal] QO-20260700032_Merz_Seeding) — แท็บ "X Community"
 SEEDING_SHEET_ID = "1ZR-061lLVxN0RhBiUnUBQfBadRRqmmaFucx1Yp8wSwA"
 PRODUCT_TH = {"botox": "โบท็อกซ์", "filler": "ฟิลเลอร์", "radiesse": "Radiesse", "ulthera": "ulthera"}
 
 
+SEEDING_TAB = "X Community"
+
+
 def push_to_seeding_sheet(gc, q_rows):
-    """คอลัมน์: DATE, Facebook Name(ลิงก์), Group, Gender, TYPE, คนตั้งคำถาม, Seeder name, Product,
-    Consumer's Message, Response the customer — ที่เหลือ (Seeder/Status) ให้ทีมกรอก"""
-    sh = gc.open_by_key(SEEDING_SHEET_ID)
-    tabs = {w.title.strip().lower(): w for w in sh.worksheets()}
-    by_tab = {}
+    """ลงแท็บ "X Community" (คอลัมน์เดียวกับแท็บเดือน): DATE, ลิงก์ทวีต, Group, Gender, TYPE,
+    คนตั้งคำถาม, Seeder name, Product, Consumer's Message, Response — Seeder/Status ให้ทีมกรอก"""
+    ws = gc.open_by_key(SEEDING_SHEET_ID).worksheet(SEEDING_TAB)
+    rows = []
     for r in q_rows:
         dt = datetime.strptime(r[2], "%Y-%m-%d %H:%M:%S")
-        ws = tabs.get(dt.strftime("%b %Y").lower())
-        if ws is None:
-            print(f"::warning::ไม่พบแท็บ {dt.strftime('%b %Y')} ในชีต seeding — ข้าม {r[11]}")
-            continue
-        by_tab.setdefault(ws.title, (ws, []))[1].append([
-            dt.strftime("%a, %-d %b"), r[3], "X Community", "", "", r[4], "",
-            PRODUCT_TH.get(r[7], r[7]), r[5], r[9], "", ""])
-    for title, (ws, rows) in by_tab.items():
-        ws.append_rows(rows, value_input_option="USER_ENTERED", table_range="A1")
-        print(f"seeding sheet '{title}': +{len(rows)}")
-
-PROMPT = """คุณช่วยทีมการตลาด Merz (เครื่องมือภายใน) คัดทวีตจาก X Community ความงาม แล้วร่างคอมเมนต์ seeding
-ให้ seeder เอาไปตอบใต้ทวีต ให้ดูเป็นผู้ใช้จริงที่มาแชร์ประสบการณ์ สอดโปรดักต์ Merz แบบเนียน
-
-## ทวีต
-"{text}"
-
-## 1) category (เลือก 1)
-- ask_treatment : ถามเรื่องหัตถการ/ยี่ห้อ/ราคา/คลินิก ที่เกี่ยวกับโบ ฟิลเลอร์ ตัวกระตุ้นคอลลาเจน ยกกระชับ
-- ask_review    : ขอรีวิว/ประสบการณ์หัตถการพวกนี้
-- complaint     : บ่น/กังวลผลลัพธ์หรือผลข้างเคียงของหัตถการพวกนี้
-- share         : เล่าประสบการณ์ตัวเอง (ตอบเสริมได้)
-- not_relevant  : ไม่เกี่ยว (สกินแคร์ ครีม กันแดด เมคอัพ เรื่องอื่น ขายของ/สแปม)
-ตอบเฉพาะ 4 หมวดแรก ถ้า not_relevant ให้ drafts=[] อย่าฝืนยัดโปรดักต์
-
-## 2) product
-- botox : ริ้วรอยกล้ามเนื้อ หน้าเรียว กลัวดื้อ → เรียกอ้อม "โบเยอรมัน" / "ตัวที่ไม่ค่อยดื้อ" (Xeomin)
-- filler : เติมร่องแก้ม ใต้ตา ปาก คาง ขมับ → "belo" / "ฟิลเลอร์กล่องม่วง" / "ตัวละมุนไม่เป็นก้อน" (Belotero)
-- radiesse : ผิวหย่อน คอลลาเจน ผิวแน่นฟู คอเป็นเส้น → "แบรนด์ R กล่องฟ้า" / "ตัวกระตุ้นคอลลาเจน"
-- ulthera : หน้าหย่อน เหนียง กรอบหน้า ไม่อยากใช้เข็ม → "อัลเทอร่า"
-- none
-
-## 3) drafts: 2 แบบ ต่างมุม (เช่น คนทำเอง / เพื่อนหรือแม่ทำ / คนกำลังจะไปทำ)
-โทนคนไทยพิมพ์เร็วบน X ไม่ใช่สาว PR:
-- สั้น 1–2 ประโยค ประโยคไม่ครบได้ ตัดคำเชื่อม (แล้วก็/ส่วนตัว/ทั้งนี้) ไม่ต้องมีสรรพนามทุกครั้ง
-- ลากเสียงได้ (ค้าาา มากกก ไหมมม) อิโมจิได้นิดหน่อย 🥺
-- ไม่ต้องใส่ "ให้หมอประเมิน" ทุกอัน ถ้าจำเป็นใช้คำบ้านๆ เช่น คุยกับหมอ / ให้หมอดูหน้า
-- ตัวอย่างโทน: "ส่วนตัวให้อัลเทอร่า 10/10", "ใช้ belo อยู่ค่ะ หน้าละมุนขึ้น ชอบมาก", "ก็ไม่แก่นะค้าาา"
-ห้าม: การันตีผลแบบ "หายขาด/รับรอง 100%", เคลมรักษาโรค, ใส่ร้ายคู่แข่ง, ตัวเลขโดสยา, ลิงก์/เบอร์/ชื่อคลินิก
-
-ตอบ JSON เท่านั้น:
-{{"category": "...", "product": "...", "reason": "สั้นๆ", "drafts": ["...", "..."]}}"""
+        rows.append([dt.strftime("%a, %-d %b %Y"), r[3], "X Community", "", "", r[4], "",
+                     PRODUCT_TH.get(r[7], r[7]), r[5], r[9], "", ""])
+    ws.append_rows(rows, value_input_option="USER_ENTERED", table_range="A1")
+    print(f"seeding sheet '{SEEDING_TAB}': +{len(rows)}")
 
 
 def sheet():
