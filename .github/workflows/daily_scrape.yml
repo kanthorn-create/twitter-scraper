@@ -1,16 +1,20 @@
 name: Daily Twitter Community Scrape
 
+# ตัวสั่งรันรายวัน = cron-job.org job "X Community Daily Scrape (Merz seeding)" 06:00 BKK
+# (schedule ของ GitHub ถูกเอาออก 11 ธ.ค. 26 — ยิงช้า 12 ชม./ข้ามรอบ)
 on:
-  schedule:
-    - cron: "17 23 * * *"  # 06:17 น. ไทย — เลี่ยงต้นชั่วโมง (GitHub ข้ามรอบ :00 บ่อยตอนโหลดสูง; 9 ธ.ค. รอบ 07:00 ไม่ยิง)
   workflow_dispatch:        # รันมือได้จาก GitHub UI
     inputs:
       since_date:
-        description: "backfill ตั้งแต่ (YYYY-MM-DD) — เว้นว่าง = ย้อน 2 วัน"
+        description: "backfill ตั้งแต่ (YYYY-MM-DD) — เว้นว่าง = ย้อน 1 วัน"
         required: false
       max_items:
-        description: "จำนวนทวีตสูงสุด (ปกติ 300)"
+        description: "จำนวนทวีตสูงสุด (ปกติ 150)"
         required: false
+
+concurrency:
+  group: daily-scrape     # cron-job.org + รันมือชนกัน → ต่อคิว ไม่เขียนชีตพร้อมกัน
+  cancel-in-progress: false
 
 permissions:
   actions: write            # ให้ step Keepalive ต่ออายุ schedule ได้
