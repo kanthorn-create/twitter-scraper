@@ -11,6 +11,7 @@
 import json
 import os
 import re
+import sys
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -81,6 +82,18 @@ PROMPT = """คุณช่วยทีมการตลาด Merz (เคร�
 {{"category": "...", "product": "...", "reason": "สั้นๆ", "drafts": ["...", "..."]}}"""
 
 
+STATUS_TAB = "สถานะ X"
+STATUS_HEADERS = ["รันเมื่อ", "ผล", "ทวีตใหม่ที่คัด", "เข้าเกณฑ์", "คัดไม่สำเร็จ", "หมายเหตุ"]
+
+
+def write_status(gc, result, triaged="", matched="", errors="", note=""):
+    """จดทุกรอบในชีตทีม บรรทัดล่าสุดอยู่บนสุด — เช้าไหนไม่มีบรรทัดใหม่ = ระบบไม่ได้รัน"""
+    ws = tab(gc.open_by_key(SEEDING_SHEET_ID), STATUS_TAB, STATUS_HEADERS)
+    ws.insert_row([datetime.now(BKK).strftime("%Y-%m-%d %H:%M"), result, triaged, matched, errors, note],
+                  index=2, value_input_option="RAW")
+    print(f"status: {result}")
+
+
 def sheet():
     creds = Credentials.from_service_account_info(
         json.loads(os.environ["GOOGLE_CREDENTIALS_JSON"]),
@@ -132,6 +145,7 @@ def main():
     todo.sort(key=lambda r: r[2])
     print(f"tweets to triage: {len(todo)} (since {cutoff})")
     if not todo:
+        write_status(gc, "รันปกติ", 0, 0, 0, "ไม่มีทวีตใหม่")
         return
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
@@ -147,16 +161,24 @@ def main():
             log_rows.append([r[0], cat, stamp])
         print(f"  {r[0]} {cat}")
 
+    note = "" if q_rows else "ไม่มีทวีตที่เข้าเกณฑ์"
     if q_rows:
         queue.append_rows(q_rows, value_input_option="RAW")
         try:
             push_to_seeding_sheet(gc, q_rows)
         except Exception as e:   # ชีตทีมพังไม่ควรทำให้คิว/ log หาย
             print(f"::error::ลงชีต seeding ไม่ได้: {e}")
+            note = "ลงแท็บ X Community ไม่ได้ ดูร่างในแท็บ ต้องตอบ ของชีต Merz_Twitter scaper"
     if log_rows:
         log.append_rows(log_rows, value_input_option="RAW")
     print(f"ต้องตอบ +{len(q_rows)} / triaged {len(log_rows)} / errors {len(todo) - len(log_rows)}")
+    errors = len(todo) - len(log_rows)
+    bad = errors or note.startswith("ลง")
+    write_status(gc, "มีปัญหา" if bad else "รันปกติ", len(todo), len(q_rows), errors, note)
 
 
 if __name__ == "__main__":
-    main()
+    if "--failed" in sys.argv:      # workflow เรียกเมื่อ step ก่อนหน้าพัง
+        write_status(sheet()[0], "พัง", note="ดึงหรือคัดทวีตไม่สำเร็จ ดู log ใน GitHub Actions")
+    else:
+        main()

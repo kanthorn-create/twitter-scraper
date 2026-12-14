@@ -51,6 +51,13 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python seed.py
 
+      - name: Status on failure
+        if: failure()
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+        run: python seed.py --failed
+
       - name: Keepalive
         if: always()               # ต่ออายุแม้ scrape พัง — ไม่งั้นพังติดกัน 60 วันแล้ว schedule โดนปิดซ้อน
         env:
